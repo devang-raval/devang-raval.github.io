@@ -112,7 +112,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
       place(uKindA, aFrom, aFromC, a, ca, sa, ga); place(uKindB, aTo, aToC, b, cb, sb, gb);
       float t = clamp(uT * 1.4 - aSeed.x * .4, 0., 1.); t = t * t * t * (t * (t * 6. - 15.) + 10.);
       vec2 p = mix(a, b, t);
-      p += vec2(sin(aSeed.y * 6.3), cos(aSeed.z * 6.3)) * sin(t * 3.1416) * uRes.y * .045;
+      if (min(uKindA, uKindB) < 1.5) p += vec2(sin(aSeed.y * 6.3), cos(aSeed.z * 6.3)) * sin(t * 3.1416) * uRes.y * .045;   // loosens up on the way to a chart, never inside the pipeline
       vC = mix(ca, cb, t); vGlow = mix(ga, gb, t);
       gl_Position = onScreen(p);
       gl_PointSize = max(1.5, mix(sa, sb, t) * mix(2., 3.1, vGlow) * uRatio);
