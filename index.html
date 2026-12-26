@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devang Raval, data analyst</title>
+<meta name="description" content="Data analyst in Ahmedabad working with SQL, Power BI, Python and Databricks. See how 2.26 million loan records go from a raw file to a result.">
+<meta property="og:title" content="Devang Raval, data analyst">
+<meta property="og:description" content="See how 2.26 million loan records go from a raw file to a result.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://devang-raval.github.io/images/share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<a class="skip" href="#projects">Skip to projects</a>
+
+<header class="top">
+  <a class="top-name" href="#home">Devang Raval</a>
+  <nav aria-label="Main">
+    <a href="#projects">Projects</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+    <a data-cv hidden>CV</a>
+  </nav>
+</header>
+
+<main>
+  <section class="story" id="home" aria-label="Lending Club project, from raw data to result">
+    <div class="stage">
+      <canvas id="dots" aria-hidden="true"></canvas>
+      <canvas id="over" aria-hidden="true"></canvas>
+      <div class="tip" id="tip" role="status"></div>
+      <div class="steps">
+        <div class="step intro on">
+          <h1>Devang Raval</h1>
+          <p class="lead">Data analyst in Ahmedabad. At Flyingcolour I look after everything between the CRM export and the dashboard.</p>
+          <p class="buttons">
+            <a class="button" href="#projects">Projects</a>
+            <a class="button quiet" data-cv hidden>Download CV</a>
+          </p>
+          <p class="hint">Those points are loans from one of my projects, coloured by grade. Scroll down to see what happens to them.</p>
+        </div>
+        <div class="step pipe">
+          <h2>Bronze: keep the original</h2>
+          <p>Lending Club published every loan it made from 2007 to 2018 in a single file. I load all 2.26 million rows as they are, so there's always a clean copy to go back to.</p>
+        </div>
+        <div class="step pipe">
+          <h2>Silver: fix it</h2>
+          <p>Dates become dates, numbers become numbers, and 33 rows that were really footer notes come out. The totals have to match a separate count on my laptop before anything moves on.</p>
+        </div>
+        <div class="step pipe">
+          <h2>Gold: shape it for reporting</h2>
+          <p>One table of loans, with dates, grades, states and purposes around it. Power BI and the models read from here. If any of the 40 checks fails, the job stops.</p>
+        </div>
+        <div class="step">
+          <h2>Loans by grade</h2>
+          <p>Lending Club gave each loan a grade, A being the safest and G the riskiest. B and C make up more than half the book.</p>
+        </div>
+        <div class="step">
+          <h2>How many went bad</h2>
+          <p>Red loans were never paid back: 6% of finished loans in grade A, 50% in grade G. The dark ones were still being repaid when the data ends, so I don't count them yet.</p>
+        </div>
+        <div class="step">
+          <h2>Scoring the 2015 loans</h2>
+          <p>I trained a model on 2013 and 2014, then scored 282,787 loans from 2015. I kept the grade and the interest rate out of it on purpose, to see if it could manage without them.</p>
+        </div>
+        <div class="step">
+          <h2>Leaving out the riskiest 20%</h2>
+          <p>That fifth of the loans holds 38% of all the defaults.</p>
+        </div>
+        <div class="step">
+          <h2>Did it beat the grade?</h2>
+          <p>Yes, though not by a huge amount. The model's picks returned 6.2% after fees and the grade's returned 5.8%. Buying every loan would have returned 5.3%.</p>
+        </div>
+      </div>
+      <p class="scale" id="scale"></p>
+    </div>
+  </section>
+
+  <section class="try" aria-labelledby="try-title">
+    <div class="try-text">
+      <h2 id="try-title">Pick your own cut-off</h2>
+      <p>Same 2015 loans. Drag across the chart to set how many you'd fund, starting with the ones the model thinks are safest.</p>
+      <p class="answer" id="try-answer" aria-live="polite"></p>
+      <div class="hundred" id="hundred" aria-hidden="true"></div>
+      <p class="key">Out of every 100 loans you fund, the red ones default.</p>
+    </div>
+    <div class="try-chart">
+      <div class="figures">
+        <div><b id="f-ret"></b><span>return after fees</span></div>
+        <div><b id="f-profit"></b><span>profit</span></div>
+        <div><b id="f-bad"></b><span>defaults per 100 loans</span></div>
+      </div>
+      <div class="views" role="group" aria-label="What the chart shows">
+        <button type="button" data-view="ret" aria-pressed="true">Return</button>
+        <button type="button" data-view="profit" aria-pressed="false">Profit</button>
+      </div>
+      <svg id="curve" role="img" aria-label="Return or profit at every share of loans funded, for the model and for Lending Club's grade. The model is higher until every loan is funded."></svg>
+      <label class="slider"><span>Share of loans funded: <output id="share-out">80%</output></span>
+        <input type="range" id="share" min="5" max="100" step="5" value="80">
+      </label>
+    </div>
+  </section>
+
+  <section class="work" id="projects" aria-labelledby="work-title">
+    <div class="work-head">
+      <h2 id="work-title">Projects</h2>
+      <p>All on public data, mostly Power BI with Python behind it. Move across a chart to play with it, or open it for the details.</p>
+    </div>
+    <div id="tiles"></div>
+  </section>
+
+  <section class="about" id="about" aria-labelledby="about-title">
+    <h2 id="about-title">About me</h2>
+    <div class="about-grid">
+      <div class="about-text">
+        <p>I'm a Data Analyst at Flyingcolour Business Setup Services L.L.C. and have been the sole analytics lead there since October 2023. The CRM data, the ETL, the data models and the dashboards are all my job.</p>
+        <p>A lot of my week goes into leads: where they came from, what happened to them, and whether they were worth what we paid. Usually that starts with cleaning up how they were recorded.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Most days</dt><dd>SQL, Power BI, DAX, Python, Zoho Analytics, Zoho CRM</dd></div>
+        <div><dt>Pipelines</dt><dd>Databricks, PySpark, Delta Lake, ETL</dd></div>
+        <div><dt>Analysis</dt><dd>Forecasting, A/B tests, funnels, cohorts, machine learning in Python</dd></div>
+        <div><dt>Studied</dt><dd>B.E. Computer Engineering, L.J. Institute of Engineering &amp; Technology<br>M.Sc. Mathematical Modelling, University of L'Aquila (drop out)</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="contact" id="contact" aria-labelledby="contact-title">
+    <canvas id="end-dots" aria-hidden="true"></canvas>
+    <h2 id="contact-title">Contact</h2>
+    <p class="mail" data-address></p>
+    <p class="buttons">
+      <a class="button" data-mail>Email</a>
+      <a class="button quiet" data-linkedin>LinkedIn</a>
+      <a class="button quiet" data-github>GitHub</a>
+      <a class="button quiet" data-cv hidden>Download CV</a>
+    </p>
+  </section>
+</main>
+
+<dialog id="panel" aria-labelledby="panel-title">
+  <article>
+    <header class="panel-head">
+      <button class="close" type="button">Close</button>
+      <h2 id="panel-title"></h2>
+      <div class="panel-chart"></div>
+      <p class="hint"></p>
+    </header>
+    <div class="panel-body">
+      <p class="panel-story"></p>
+      <ul class="panel-points"></ul>
+      <div class="pictures" tabindex="0" aria-label="Report pages"></div>
+      <p class="panel-tools"></p>
+      <p class="buttons"><a class="button panel-code">See the code on GitHub</a></p>
+    </div>
+  </article>
+</dialog>
+
+<script src="data/site.js"></script>
+<script src="data/loans.js"></script>
+<script src="data/figures.js"></script>
+<script src="data/projects.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/cloud.js"></script>
+<script src="js/story.js"></script>
+<script src="js/slider.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/projects.js"></script>
+<script src="js/page.js"></script>
+</body>
+</html>
