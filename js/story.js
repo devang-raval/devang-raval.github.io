@@ -39,6 +39,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
     attribute vec2 aFrom, aTo; attribute vec4 aFromC, aToC, aOwn, aSeed, aSpot;
     uniform vec2 uHi; uniform float uT, uDot, uKindA, uKindB, uReach, uHiOn, uDim, uGrain, uTankH, uSpeed;
     uniform vec3 uBig, uSmall;           // the cloud alone, and beside the pipeline
+    uniform vec3 uFunnel;                // top of the funnel, where rows leave the cloud, radius of the bend
     uniform vec4 uPipe;                  // where rows fall in, pipe height on the page, pipe half-height, width of the funnel
     uniform vec4 uTanks;                 // three centres, half-width
     varying vec4 vC; varying float vGlow;
@@ -49,6 +50,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
       b = max(b, smoothstep(w + e, w, abs(x - uTanks.y)));
       return max(b, smoothstep(w + e, w, abs(x - uTanks.z)));
     }
+    float bounce(float v) { return 1. - abs(mod(v + 1., 4.) - 2.); }   // back and forth between -1 and 1, in straight lines
     void cloud(vec3 box, out vec2 p, out vec4 c, out float s) {
       vec3 q = inCloud(aSpot.xyz, aSeed.xyz, box);
       p = q.xy; s = uGrain * aSpot.w * q.z * q.z;
@@ -56,28 +58,44 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
     }
     void flow(out vec2 p, out vec4 c, out float s, out float g) {
       g = 1.;
-      if (aSeed.w < .36) { cloud(uSmall, p, c, s); s *= .72; return; }
-      g = .35;
-      float go = fract(aSeed.x + uTime * uSpeed), fall = .17, grade = floor(aOwn.a * 7. + .01);
-      c = vec4(aOwn.rgb, .95);
-      if (go < fall) {                   // swirls out of the cloud and down into the pipe
-        float u = go / fall, turn = aSeed.y * 6.283 + u * 6. + uTime * .8, wide = mix(uPipe.w, uPipe.z * .7, smoothstep(0., .8, u));
-        p = vec2(uPipe.x + cos(turn) * wide, mix(uSmall.y + uSmall.z * .3, uPipe.y, u) + sin(turn) * wide * .22 * (1. - u));
-        s = uGrain * (.8 + .5 * sin(turn)); c.a *= smoothstep(0., .25, u) * (.72 + .28 * sin(turn));
+      float r1 = fract(aSeed.w * 157.3), r2 = fract(aSeed.y * 91.7), r3 = fract(aSeed.z * 73.1);
+      if (aSeed.w < .36) {               // the cloud, fading out where the funnel starts
+        cloud(uSmall, p, c, s); s *= .72; c.a *= 1. - smoothstep(uFunnel.x - uSmall.z * .16, uFunnel.x + uSmall.z * .06, p.y);
         return;
       }
-      float length_ = uRes.x * 1.04 - uPipe.x, x = uPipe.x + (go - fall) / (1. - fall) * length_, edge = uTanks.w * .9;
+      g = .35; c = vec4(aOwn.rgb, .95);
+      // One path at one speed: down the funnel, round the bend, along the pipe
+      float turn = uFunnel.z, down = uPipe.y - turn - uFunnel.y, bend = turn * 1.5708, start = uPipe.x + turn;
+      float way = fract(aSeed.x + uTime * uSpeed) * (down + bend + uRes.x * 1.04 - start), grade = floor(aOwn.a * 7. + .01);
+      // Going down they circle slowly, so each one follows the wall in
+      float round_ = r1 * 6.283 + uTime * mix(.5, .8, r2), far = sqrt(aSeed.z), lane = cos(round_) * far, depth = sin(round_) * far * .7;
+      if (way < down + bend) {
+        float y = uFunnel.y + way, v = clamp((y - uFunnel.x) / (uPipe.y - turn - uFunnel.x), 0., 1.);
+        float half_ = (uPipe.z + (uPipe.w - uPipe.z - 7.) * pow(1. - v, 2.4)) * mix(.94, .84, v);
+        if (way < down) p = vec2(uPipe.x - lane * half_, y);
+        else { float a = (way - down) / turn; p = vec2(start, uPipe.y - turn) + vec2(-cos(a), sin(a)) * (turn + lane * half_); }
+        s = uGrain * (.75 + aSeed.y * .8) * (1. + depth * .35);
+        c.a *= smoothstep(0., uSmall.z * .3, way) * (.85 + .15 * depth);
+        return;
+      }
+      float x = start + way - down - bend, edge = uTanks.w * .9;
+      // In bronze every dot has its own pace. Some rush through, some hang back, and they drift up and down as they go
+      float room = uTanks.w * 1.45, inB = smoothstep(room, uTanks.w * .7, abs(x - uTanks.x)), loose = smoothstep(start, uTanks.x - room, x);
+      float calm = aSeed.z * 2. - 1., u = clamp((x - uTanks.x + room) / (room * 2.), 0., 1.), rush = mix(-.27, .27, r1);
+      x += room * 2. * sin(u * 3.1416) * (rush + .035 * sin(u * 18.85 + r2 * 6.283));
+      lane = mix(lane, bounce(calm + .3 * sin(uTime * mix(.5, 1.1, r2) + r3 * 6.283)), loose); depth *= 1. - loose;
+      float mesh = (uTanks.x + uTanks.y) * .5, wild = 1. - smoothstep(uTanks.x + room, mesh, x);
       float inS = smoothstep(uTanks.y - edge, uTanks.y, x), inG = smoothstep(uTanks.z - edge, uTanks.z, x);
       // Gold: rows settle into the cells of a table
-      float cell = uRes.x * .0085, belt = uTime * uSpeed * length_ / (1. - fall), own = x - mod(belt, cell);
+      float cell = uRes.x * .0085, belt = uTime * uSpeed * (down + bend + uRes.x * 1.04 - start), own = x - mod(belt, cell);
       x = mix(x, floor(own / cell + .5) * cell + mod(belt, cell), inG);
-      float lane = aSeed.z * 2. - 1. + .16 * sin(uTime * 2. + aSeed.x * 40.) * (1. - inS), neat = grade / 3. - 1.;
-      lane = mix(lane, neat + (aSeed.z - .5) * .16 * (1. - inG), inS);
-      p = vec2(x, uPipe.y + lane * mix(uPipe.z, uTankH, bulge(x)) * .84);
-      s = uGrain * mix(.75 + aSeed.y * .8, 1.7, inG);
-      // A few rows turn out not to be loans and drop out before silver
-      float out_ = uTanks.y - uTanks.w * 1.5;
-      if (aSeed.y > .975 && x > out_) { float away = x - out_; p = vec2(out_ + away * .25, p.y + away * away * .012 + away * .4); c = vec4(1., .32, .36, max(0., 1. - away / (uTankH * 1.7))); s = uGrain * 1.8; }
+      float neat = grade / 3. - 1.;
+      lane = mix(mix(calm + .16 * sin(uTime * 2. + aSeed.x * 40.) * (1. - inS), lane, wild), neat + (aSeed.z - .5) * .16 * (1. - inG), inS);
+      p = vec2(x, uPipe.y + lane * mix(uPipe.z, uTankH, bulge(x)) * mix(.84, .98, wild));
+      c.a *= 1. + min(0., depth) * .6;
+      s = uGrain * mix(.75 + aSeed.y * .8, 1.7, inG) * (1. + depth * .25);
+      // A few bigger dots, easier to follow with the eye
+      { float lead = step(.92, fract(aSeed.w * 911.7)); s *= mix(1., mix(.82, 2.1, lead), inB); c.a *= mix(1., mix(.62, 1., lead), inB); }
       c.a *= smoothstep(uReach, uReach - 50., x);
     }
     void place(float kind, vec2 at, vec4 tint, out vec2 p, out vec4 c, out float s, out float g) {
@@ -99,6 +117,26 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
       gl_Position = onScreen(p);
       gl_PointSize = max(1.5, mix(sa, sb, t) * mix(2., 3.1, vGlow) * uRatio);
     }`, POINT_SHADER);
+
+  // The 33 rows that aren't loans. Each one comes out of bronze, is stopped by the filter, falls down the chute and lands in the tray
+  const COME = 1, STOP = 0.18, FALL = 0.7, LAND = 0.26, FULL = 6;   // seconds. FULL is how long the tray stays full before it starts again
+  const strays = Array.from({ length: 33 }, (_, i) => ({ at: i * 0.32 + ((i * 7) % 5) * 0.05, lane: ((i * 0.618) % 1) * 1.6 - 0.8, column: (i % 11) * 4 % 11 - 5, row: Math.floor(i / 11) }));
+  const lands = i => strays[i].at + COME + STOP + FALL + LAND, filled = Math.max(...strays.map((_, i) => lands(i)));
+  const strayDots = program(gl, CLOUD_SHADER + `
+    attribute vec4 aStray; uniform vec4 uFilter, uSlots; uniform vec2 uLeg; uniform float uSince, uShow; varying vec4 vC; varying float vGlow;
+    // uFilter: middle of the mesh, pipe height on the page, face of the mesh, half-height of the pipe. uSlots: bottom row, gap, end of the chute, size of a dot
+    void main() {
+      float t = uSince - aStray.x, come = clamp(t / uLeg.x, 0., 1.), fall = clamp((t - uLeg.x - ${STOP}) / ${FALL}, 0., 1.), land = clamp((t - uLeg.x - ${STOP} - ${FALL}) / ${LAND}, 0., 1.);
+      float y = uFilter.y + aStray.y * uFilter.w;
+      vec2 p = vec2(mix(uFilter.z - uLeg.y, uFilter.z, come), y);
+      p = mix(p, vec2(uFilter.x + aStray.y * uFilter.w * .5, p.y), smoothstep(0., .45, fall)); p.y = mix(y, uSlots.z, fall * fall);
+      vec2 slot = vec2(uFilter.x + aStray.z * uSlots.y, uSlots.x - aStray.w * uSlots.y);
+      p = mix(p, slot, vec2(smoothstep(0., 1., land), land)); p.y -= sin(land * 3.1416) * abs(aStray.z) * uSlots.y * .12;
+      vC = vec4(mix(vec3(.75, .88, 1.), vec3(1., .29, .35), smoothstep(.55, 1., come)), step(0., t) * smoothstep(0., .3, come) * uShow); vGlow = 0.;
+      gl_Position = onScreen(p); gl_PointSize = 2. * uSlots.w * mix(1.25, 1., land) * uRatio;
+    }`, POINT_SHADER);
+  const strayPoints = buffer(gl, new Float32Array(strays.flatMap(d => [d.at, d.lane, d.column, d.row])));
+  let since = 0, began = null, caught = 0;
 
   // Values from the file, floating among the points
   const labels3d = program(gl, CLOUD_SHADER + `
@@ -221,14 +259,18 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
     if (narrow) {
       const y = 56 + (H - 386) * 0.7;
-      pipe = { x: W * 0.16, y, h: 7, tanks: [0.4, 0.645, 0.89].map(f => f * W), w: W * 0.078, high: Math.min(48, H * 0.065) };
+      pipe = { x: W * 0.16, y, h: 7, tanks: [0.36, 0.645, 0.89].map(f => f * W), w: W * 0.078, high: Math.min(48, H * 0.065) };
       small = [W * 0.19, Math.max(118, y - H * 0.2), W * 0.15];
     } else {
       const y = H < 520 ? H - 158 : H * 0.67;
-      pipe = { x: W * 0.14, y, h: 11, tanks: [0.35, 0.59, 0.83].map(f => f * W), w: W * 0.076, high: H * 0.105 * less };
+      pipe = { x: W * 0.14, y, h: 11, tanks: [0.325, 0.59, 0.83].map(f => f * W), w: W * 0.076, high: H * 0.105 * less };
       small = [W * 0.15, H < 520 ? H * 0.31 : H * 0.31, Math.min(W * 0.105, H * 0.2) * less];
     }
-    pipe.mouth = small[2] * 0.62; pipe.top = small[1] + small[2] * 0.62;
+    pipe.mesh = (pipe.tanks[0] + pipe.tanks[1]) / 2; pipe.tray = pipe.y + pipe.high + (narrow ? 30 : H < 520 ? 34 : 74);
+    pipe.gap = narrow || H < 520 ? 3.7 : 6.6; pipe.deep = pipe.gap * 3 + 3;
+    pipe.mouth = small[2] * 0.62; pipe.top = small[1] + small[2] * 0.62; pipe.from = small[1] + small[2] * 0.3; pipe.bend = (pipe.h + 7) * 1.7;
+    const old = (W * 1.04 - pipe.x) * (narrow ? 0.05 : 0.036) / 0.83, path = pipe.y - pipe.bend - pipe.from + pipe.bend * 1.5708 + W * 1.04 - pipe.x - pipe.bend;
+    pipe.speed = old / path;   // how much of the way a row covers each second
 
     scenes.forEach(s => { if (s.pos !== empty.pos) { gl.deleteBuffer(s.pos); gl.deleteBuffer(s.tint); } });
     scenes = [0, 1, 2, 3].map(() => ({ labels: [], zones: [], size: 1, ...empty }));
@@ -236,6 +278,8 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
       const say = ["2,260,701 rows, all stored as text. 5 checks.", "2,260,668 loans left after 33 stray rows come out. 16 checks.", "One table of loans with dates, grades, states and purposes around it. 19 checks."][k];
       for (let s = k + 1; s <= 3; s++) scenes[s].zones.push({ l: pipe.tanks[k] - pipe.w * 1.3, r: pipe.tanks[k] + pipe.w * 1.3, x: pipe.tanks[k], y: pipe.y - pipe.high, tip: [name, say], tank: k });
     });
+
+    for (const s of [2, 3]) scenes[s].zones.push({ l: pipe.mesh - pipe.w * 0.4, r: pipe.mesh + pipe.w * 0.4, x: pipe.mesh, y: pipe.y - pipe.h * 4, tip: ["Filter", "33 rows were footer notes, not loans. They stop here, and everything else goes on to silver."], tank: 1 });
 
     const f = W < 600 ? [20, 15] : [26, 20], g = LOANS.grades, counts = share(g.map(d => d[1]), M);
     const about = d => (d[1] >= 1000 ? (d[1] / 1000).toFixed(1) + "M" : d[1] + "K") + " loans";
@@ -320,15 +364,14 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
   const litChecks = seconds => LAYERS.map(([, , checks], k) => calm.matches ? checks : Math.min(checks, Math.floor((seconds * 6 + 4 - k * 3) % (checks + 14))));
 
   function drawPipe(alpha, reach, lit) {
-    const end = Math.min(W + 20, reach), { x, y, h, mouth, top } = pipe, gap = h + 7;
+    const end = Math.min(W + 20, reach), { x, y, h, mouth, top, bend } = pipe, gap = h + 7;
     pen.globalAlpha = alpha; pen.strokeStyle = "rgba(255,255,255,.6)"; pen.lineWidth = 2; pen.lineJoin = "round";
-    pen.beginPath();                      // funnel under the cloud, then the pipe
-    pen.moveTo(x - mouth, top); pen.bezierCurveTo(x - mouth * 0.5, top + (y - top) * 0.3, x - gap, top + (y - top) * 0.4, x - gap, y - gap * 1.5);
-    pen.lineTo(x - gap, y + gap); for (let i = x; i <= end; i += 6) pen.lineTo(i, y + outline(i));
-    pen.stroke(); pen.beginPath();
-    pen.moveTo(x + mouth, top); pen.bezierCurveTo(x + mouth * 0.5, top + (y - top) * 0.3, x + gap, top + (y - top) * 0.4, x + gap, y - gap);
-    for (let i = x + gap; i <= end; i += 6) pen.lineTo(i, y - outline(i));
-    pen.stroke();
+    const low = y - bend, wall = side => {   // the same curve the dots keep inside
+      for (let i = 0; i <= 40; i++) { const v = i / 40; pen.lineTo(x + side * (gap + (mouth - gap) * Math.pow(1 - v, 2.4)), mix(top, low, v)); }
+      pen.arc(x + bend, low, bend - side * gap, Math.PI, Math.PI / 2, true);
+      for (let i = x + bend; i <= end; i += 4) pen.lineTo(i, y - side * outline(i));
+    };
+    for (const side of [-1, 1]) { pen.beginPath(); wall(side); pen.stroke(); }
 
     LAYERS.forEach(([name, what, checks, colour], k) => {
       const c = pipe.tanks[k], shown = clamp((reach - c) / (pipe.w * 1.4));
@@ -343,8 +386,30 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
         pen.fillStyle = colour; pen.beginPath(); pen.arc(c + (i % row - (inRow - 1) / 2) * step, at + (narrow ? 14 : 48) + Math.floor(i / row) * step, narrow ? 2.1 : 3.6, 0, 6.3); pen.fill();
       }
     });
-    const out = clamp((reach - pipe.tanks[1]) / pipe.w);
-    if (out && !narrow && H >= 520) { pen.globalAlpha = alpha * out; text("33 stray rows", pipe.tanks[1] - pipe.w * 1.45, y + pipe.high + 112, 17, 550, THEME.badText); }
+    drawFilter(alpha * filterShows(reach));
+  }
+
+  const filterShows = reach => clamp((reach - pipe.mesh) / (pipe.w * 0.5));
+  // A mesh in a frame across the pipe, a chute under it, and a tray that fills up as the rows land
+  function drawFilter(alpha) {
+    if (!alpha) return;
+    const { mesh, y, h, tray } = pipe, half = h * 1.05, tall = h + (narrow ? 13 : 23), tube = h * 0.75, slim = narrow || H < 520;
+    pen.save(); pen.globalAlpha = alpha; pen.lineWidth = narrow ? 1.5 : 2;
+    pen.strokeStyle = "rgba(255,255,255,.35)";
+    pen.beginPath(); for (const side of [-1, 1]) { pen.moveTo(mesh + side * tube, y + tall); pen.lineTo(mesh + side * tube, tray - 12); } pen.stroke();
+    pen.fillStyle = "rgba(4,10,26,.45)"; pen.fillRect(mesh - half, y - tall, half * 2, tall * 2);
+    pen.beginPath(); pen.rect(mesh - half, y - tall, half * 2, tall * 2); pen.save(); pen.clip();
+    pen.strokeStyle = "rgba(191,224,255,.7)"; pen.lineWidth = 1; pen.beginPath();
+    const step = narrow ? 5 : 6;
+    for (let i = -tall * 2; i < tall * 2; i += step) { pen.moveTo(mesh - half, y + i); pen.lineTo(mesh + half, y + i + half * 2); pen.moveTo(mesh - half, y + i + half * 2); pen.lineTo(mesh + half, y + i); }
+    pen.stroke(); pen.restore();
+    pen.strokeStyle = "#ffffff"; pen.strokeRect(mesh - half, y - tall, half * 2, tall * 2);
+
+    const wide = pipe.gap * 5 + (slim ? 5 : 9), deep = pipe.deep;
+    pen.strokeStyle = "rgba(255,255,255,.6)"; pen.beginPath(); pen.moveTo(mesh - wide, tray - 4); pen.lineTo(mesh - wide, tray + deep + 1); pen.lineTo(mesh + wide, tray + deep + 1); pen.lineTo(mesh + wide, tray - 4); pen.stroke();
+    if (!narrow) text("Filter", mesh, y - tall - 12, 18, 600, THEME.soft);
+    if (!narrow && H >= 520) text(caught < 33 ? caught + " of 33 stray rows" : "33 stray rows", mesh, tray + deep + 26, 17, 550, THEME.badText);
+    pen.restore();
   }
 
   function writeLabels(scene, alpha) {
@@ -394,7 +459,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
     dots.set("uHi", ...hi); dots.set("uHiOn", hiOn); dots.set("uDim", 1 - Math.pow(0.7, 1 / layers));
     dots.set("uT", t); dots.set("uDot", KINDS[k] === CHART ? mix(from.size, to.size, t) : to.size); dots.set("uGrain", narrow ? (W < 600 ? 0.85 : 1.25) : clamp(W / 1440, 0.85, 1.5) * 1.08);
     dots.set("uKindA", KINDS[k]); dots.set("uKindB", KINDS[k + 1]); dots.set("uReach", reach); dots.set("uSmall", ...small);
-    dots.set("uPipe", pipe.x, pipe.y, pipe.h, pipe.mouth); dots.set("uTanks", ...pipe.tanks, pipe.w); dots.set("uTankH", pipe.high); dots.set("uSpeed", narrow ? 0.05 : 0.036);
+    dots.set("uPipe", pipe.x, pipe.y, pipe.h, pipe.mouth); dots.set("uTanks", ...pipe.tanks, pipe.w); dots.set("uTankH", pipe.high); dots.set("uSpeed", pipe.speed); dots.set("uFunnel", pipe.top, pipe.from, pipe.bend);
     const inCloud = clamp(1 - progress * 2.5);
     if (inCloud) { dots.set("uLine", inCloud * 0.3); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bufs.lines); gl.drawElements(gl.LINES, bufs.count, gl.UNSIGNED_SHORT, 0); }
     dots.set("uLine", 0); gl.drawArrays(gl.POINTS, 0, M * layers);
@@ -407,7 +472,19 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
     }
 
     // Lines and labels on top, only when something in them has changed
-    const pipeOn = clamp((progress - 0.5) * 2.4) * clamp(1 - (progress - 3) * 4), lit = pipeOn ? litChecks(seconds) : "", key = progress + "/" + lit;
+    const pipeOn = clamp((progress - 0.5) * 2.4) * clamp(1 - (progress - 3) * 4), lit = pipeOn ? litChecks(seconds) : "", show = pipeOn * filterShows(reach);
+    if (!show) began = null;
+    else {
+      began ??= seconds;
+      since = calm.matches ? filled : Math.max(0, seconds - began) % (filled + FULL);
+      caught = strays.filter((_, i) => since >= lands(i)).length;
+      const { mesh, y, h, tray, gap, deep } = pipe, face = mesh - h * 1.05;
+      strayDots.use(); strayDots.set("uRes", W, H); strayDots.set("uRatio", ratio); strayDots.set("uLine", 0);
+      strayDots.set("uFilter", mesh, y, face, h); strayDots.set("uSlots", tray + deep - 4, gap, tray - 12, gap < 5 ? 1.5 : 2.5); strayDots.set("uLeg", COME, h * 5);
+      strayDots.set("uSince", since); strayDots.set("uShow", show * clamp((filled + FULL - since) / 0.6));
+      strayDots.feed("aStray", strayPoints, 4); gl.drawArrays(gl.POINTS, 0, strays.length);
+    }
+    const key = progress + "/" + lit + "/" + caught;
     if (dirty || key !== lastOver) {
       dirty = false; lastOver = key;
       pen.globalAlpha = 1; pen.clearRect(0, 0, W, H);
